@@ -105,7 +105,7 @@
       "low": 433050,
       "high": 434790,
       "carrier_khz": 433920,
-      "max_dbm": 10
+      "max_dbm": 8
     },
     {
       "radio": "868",
