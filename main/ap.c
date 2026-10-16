@@ -107,26 +107,14 @@ bool ap_start(const char *slug)
     char sta_ssid[33] = {0}, sta_pass[65] = {0};
     bool have_sta = sta_creds_get(sta_ssid, sizeof sta_ssid, sta_pass, sizeof sta_pass);
 
-    /* Une seule radio : pas d'APSTA (AP et station se battraient pour le canal ->
-     * association instable, jamais d'IP). Provisionne => STA SEULE (comme le
-     * launcher) ; sinon AP seul. La console serie reste le repli dans les deux cas. */
-    wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
+    /* AP toujours ; si des identifiants station sont ranges, APSTA pour rejoindre
+     * le LAN sans perdre le point d'acces. L'AP suit alors le canal de la station
+     * (une seule radio), ce qui est normal et fonctionne. */
+    esp_netif_create_default_wifi_ap();
     if (have_sta) esp_netif_create_default_wifi_sta();
-    else          esp_netif_create_default_wifi_ap();
+    wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
     if (esp_wifi_init(&cfg) != ESP_OK) return false;
-    if (esp_wifi_set_mode(have_sta ? WIFI_MODE_STA : WIFI_MODE_AP) != ESP_OK) return false;
-
-    if (have_sta) {
-        esp_event_handler_instance_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_wifi, NULL, NULL);
-        esp_event_handler_instance_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_wifi, NULL, NULL);
-        wifi_config_t sc = {0};
-        strncpy((char *)sc.sta.ssid, sta_ssid, sizeof sc.sta.ssid - 1);
-        strncpy((char *)sc.sta.password, sta_pass, sizeof sc.sta.password - 1);
-        if (esp_wifi_set_config(WIFI_IF_STA, &sc) != ESP_OK) return false;
-        if (esp_wifi_start() != ESP_OK) return false;
-        ESP_LOGW(TAG, "station : connexion a \"%s\" (IP LAN annoncee a la connexion ; console serie dispo)", sta_ssid);
-        return true;
-    }
+    if (esp_wifi_set_mode(have_sta ? WIFI_MODE_APSTA : WIFI_MODE_AP) != ESP_OK) return false;
 
     static char pw[AP_PASSWORD_LEN + 1], ssid[33];
     if (!password_get_or_create(pw, sizeof pw)) { ESP_LOGE(TAG, "pas de mot de passe : point d'acces NON leve"); return false; }
@@ -141,10 +129,20 @@ bool ap_start(const char *slug)
     wc.ap.max_connection = 4;
     wc.ap.authmode = WIFI_AUTH_WPA2_PSK;
     if (esp_wifi_set_config(WIFI_IF_AP, &wc) != ESP_OK) return false;
+
+    if (have_sta) {
+        esp_event_handler_instance_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_wifi, NULL, NULL);
+        esp_event_handler_instance_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_wifi, NULL, NULL);
+        wifi_config_t sc = {0};
+        strncpy((char *)sc.sta.ssid, sta_ssid, sizeof sc.sta.ssid - 1);
+        strncpy((char *)sc.sta.password, sta_pass, sizeof sc.sta.password - 1);
+        if (esp_wifi_set_config(WIFI_IF_STA, &sc) != ESP_OK) return false;
+    }
     if (esp_wifi_start() != ESP_OK) return false;
     ESP_LOGW(TAG, "point d'acces : %s", ssid);
     ESP_LOGW(TAG, "mot de passe  : %s", pw);
     ESP_LOGW(TAG, "page          : http://192.168.4.1/");
+    if (have_sta) ESP_LOGW(TAG, "station : connexion a \"%s\" (IP LAN annoncee a la connexion)", sta_ssid);
     return true;
 }
 #endif
