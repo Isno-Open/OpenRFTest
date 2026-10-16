@@ -69,6 +69,7 @@ static esp_err_t h_set(httpd_req_t *r)
     if (!e && field(body, "dev_hz", v, sizeof v)) e = ctrl_set_dev(strtoul(v, NULL, 10));
     if (!e && field(body, "dbm", v, sizeof v)) e = ctrl_set_power(atoi(v));
     if (!e && field(body, "pa", v, sizeof v)) e = ctrl_set_pa(strtoul(v, NULL, 0));
+    if (!e && field(body, "close_in", v, sizeof v)) e = ctrl_set_closein((unsigned)strtoul(v, NULL, 10));
     return answer(r, e);
 }
 

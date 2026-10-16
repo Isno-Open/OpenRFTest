@@ -98,7 +98,9 @@ bool cc1101_apply(int r, const cc1101_state_t *st)
     cc1101_idle(r);
 
     wr(r, IOCFG2, 0x2E); wr(r, IOCFG0, 0x2E);   /* GDO en haute impedance */
-    wr(r, FIFOTHR, 0x47);
+    /* FIFOTHR 0x47 ; bits [5:4] = CLOSE_IN_RX, attenuation RX d'entree (DN010) :
+       00 = 0 dB (defaut), 01 = 6 dB, 10 = 12 dB, 11 = 18 dB. */
+    wr(r, FIFOTHR, (uint8_t)(0x47 | (((st->close_in / 6) & 0x03) << 4)));
     wr(r, PKTLEN, 0xFF); wr(r, PKTCTRL1, 0x00);
     /* PKTCTRL0 = 0x22 : donnees aleatoires en emission, paquet infini, sans CRC.
        C'est le mode « continuous TX modulated » de SmartRF Studio. */

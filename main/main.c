@@ -39,10 +39,10 @@ static void show(int r)
 {
     const cc1101_state_t *s = ctrl_state(r);
     static const char *M[] = { "cw", "ook", "2fsk" };
-    printf("radio %s : %s  %lu Hz  %s  %lu bauds  dev %lu Hz  pa 0x%02X (%s)  MARCSTATE 0x%02X\n",
+    printf("radio %s : %s  %lu Hz  %s  %lu bauds  dev %lu Hz  pa 0x%02X (%s)  closein %u dB  MARCSTATE 0x%02X\n",
            ctrl_band_name(r), s->tx ? "TX" : s->rx ? "RX" : "repos", (unsigned long)s->freq_hz, M[s->mod],
            (unsigned long)s->baud, (unsigned long)s->dev_hz, s->pa,
-           s->dbm == -128 ? "brute" : "table", cc1101_marcstate(r));
+           s->dbm == -128 ? "brute" : "table", s->close_in, cc1101_marcstate(r));
 }
 
 static int done(const char *err) { if (err) { printf("%s\n", err); return 1; } show(ctrl_current()); return 0; }
@@ -56,8 +56,17 @@ static int cmd_rate(int argc, char **argv)  { ARG1("rate <bauds>"); return done(
 static int cmd_dev(int argc, char **argv)   { ARG1("dev <Hz>"); return done(ctrl_set_dev(strtoul(argv[1], NULL, 10))); }
 static int cmd_power(int argc, char **argv) { ARG1("power <dBm>  (-30 -20 -15 -10 0 5 7 10)"); return done(ctrl_set_power(atoi(argv[1]))); }
 static int cmd_pa(int argc, char **argv)    { ARG1("pa 0xNN  (valeur PATABLE brute, a mesurer au banc)"); return done(ctrl_set_pa(strtoul(argv[1], NULL, 0))); }
+static int cmd_closein(int argc, char **argv) { ARG1("closein 0 | 6 | 12 | 18  (attenuation RX d'entree en dB, DN010)"); return done(ctrl_set_closein((unsigned)strtoul(argv[1], NULL, 10))); }
 static int cmd_tx(int argc, char **argv)    { ARG1("tx on | off"); return done(ctrl_tx(strcmp(argv[1], "on") == 0)); }
 static int cmd_rx(int argc, char **argv)    { ARG1("rx on | off"); return done(ctrl_rx(strcmp(argv[1], "on") == 0)); }
+
+static int cmd_reg(int argc, char **argv)
+{
+    ARG1("reg 0xNN  (lire un registre du CC1101 de la radio courante)");
+    uint8_t a = (uint8_t)strtoul(argv[1], NULL, 0);
+    printf("radio %s : reg 0x%02X = 0x%02X\n", ctrl_band_name(ctrl_current()), a, cc1101_read(ctrl_current(), a));
+    return 0;
+}
 
 static int cmd_rssi(int argc, char **argv)
 {
@@ -136,8 +145,10 @@ void app_main(void)
     reg("dev", "dev <Hz>", cmd_dev);
     reg("power", "power <dBm>, table de la fiche technique, au plus la puissance declaree", cmd_power);
     reg("pa", "pa 0xNN, valeur PATABLE brute", cmd_pa);
+    reg("closein", "closein 0 | 6 | 12 | 18, attenuation RX d'entree en dB (CLOSE_IN_RX)", cmd_closein);
     reg("tx", "tx on | off, emission continue", cmd_tx);
     reg("rx", "rx on | off, ecoute continue", cmd_rx);
+    reg("reg", "reg 0xNN, lire un registre du CC1101 courant", cmd_reg);
     reg("rssi", "niveau recu", cmd_rssi);
     reg("status", "etat des radios", cmd_status);
     reg("id", "presence des CC1101", cmd_id);

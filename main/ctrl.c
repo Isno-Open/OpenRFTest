@@ -156,6 +156,14 @@ static const char *ctrl_set_pa_l(unsigned pa)
     return reapply(s_cur);
 }
 
+static const char *ctrl_set_closein_l(unsigned db)
+{
+    if (db != 0 && db != 6 && db != 12 && db != 18)
+        return refuse("closein 0 | 6 | 12 | 18  (attenuation RX d'entree, dB)");
+    s_st[s_cur].close_in = (uint8_t)db;
+    return reapply(s_cur);
+}
+
 static const char *ctrl_tx_l(bool on)
 {
     for (int r = 0; r < BOARD_RADIO_COUNT; r++) { s_st[r].tx = false; if (on) s_st[r].rx = false; }
@@ -186,11 +194,11 @@ static size_t ctrl_state_json_l(char *out, size_t sz)
         n += snprintf(out + n, sz > n ? sz - n : 0,
             "%s{\"band\":\"%s\",\"present\":%s,\"partnum\":%u,\"version\":%u,\"low_khz\":%d,\"high_khz\":%d,"
             "\"carrier_khz\":%d,\"max_dbm\":%d,\"freq_khz\":%lu,\"mod\":\"%s\",\"baud\":%lu,\"dev_hz\":%lu,"
-            "\"dbm\":%d,\"pa\":%u,\"tx\":%s,\"rx\":%s,\"marc\":%u,\"rssi\":%d}",
+            "\"dbm\":%d,\"pa\":%u,\"close_in\":%u,\"tx\":%s,\"rx\":%s,\"marc\":%u,\"rssi\":%d}",
             r ? "," : "", RADIOS[r].band, present ? "true" : "false", p, v,
             RADIOS[r].low_khz, RADIOS[r].high_khz, RADIOS[r].carrier_khz, RADIOS[r].max_dbm,
             (unsigned long)(s->freq_hz / 1000), M[s->mod], (unsigned long)s->baud, (unsigned long)s->dev_hz,
-            s->dbm, s->pa, s->tx ? "true" : "false", s->rx ? "true" : "false",
+            s->dbm, s->pa, s->close_in, s->tx ? "true" : "false", s->rx ? "true" : "false",
             cc1101_marcstate(r), s->rx ? cc1101_rssi_dbm(r) : 0);
     }
     n += snprintf(out + n, sz > n ? sz - n : 0, "]}");
@@ -249,6 +257,8 @@ const char *ctrl_set_power(int dbm)
 { CTRL_LOCK(); const char * r = ctrl_set_power_l(dbm); CTRL_UNLOCK(); return r; }
 const char *ctrl_set_pa(unsigned pa)
 { CTRL_LOCK(); const char * r = ctrl_set_pa_l(pa); CTRL_UNLOCK(); return r; }
+const char *ctrl_set_closein(unsigned db)
+{ CTRL_LOCK(); const char * r = ctrl_set_closein_l(db); CTRL_UNLOCK(); return r; }
 const char *ctrl_tx(bool on)
 { CTRL_LOCK(); const char * r = ctrl_tx_l(on); CTRL_UNLOCK(); return r; }
 const char *ctrl_rx(bool on)

@@ -26,6 +26,7 @@ const char *ctrl_set_rate(uint32_t baud);
 const char *ctrl_set_dev(uint32_t hz);
 const char *ctrl_set_power(int dbm);
 const char *ctrl_set_pa(unsigned pa);
+const char *ctrl_set_closein(unsigned db);             /* 0 | 6 | 12 | 18 dB (CLOSE_IN_RX) */
 const char *ctrl_tx(bool on);
 const char *ctrl_rx(bool on);
 

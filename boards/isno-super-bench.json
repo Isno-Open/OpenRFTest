@@ -1,0 +1,107 @@
+{
+  "_comment": [
+    "CARTE DE BANC, hors catalogue : copie de isno-super.json avec la plage 868",
+    "ELARGIE pour couvrir le 915 (Amerique du Nord). N'est PAS synchronisee avec le",
+    "launcher et ne doit JAMAIS etre flashee en production : c'est uniquement pour",
+    "mesurer le S11 en RX a 915 MHz au banc. Le materiel est identique (meme module",
+    "E07-900MM10S, qui couvre ~862-928 MHz) ; seule la declaration change.",
+    "Cf isno-super.json, la seule carte de vente."
+  ],
+  "id": "isno-super-bench",
+  "name": "ISNO Super (banc)",
+  "ap_slug": "SuperBanc",
+  "registry_model": "isno-super",
+  "internal_dir": "boards/super-qwiic",
+  "mcu": "esp32s3",
+  "pio_board": "esp32-s3-devkitc-1",
+  "module": "ESP32-S3-MINI-1-N8",
+  "flash_mb": 8,
+  "psram": false,
+  "partitions": "isno-8mb.csv",
+  "partitions_large": "isno-8mb-large.csv",
+  "radios": [
+    {
+      "chip": "CC1101",
+      "band": "868",
+      "module": "E07-900MM10S",
+      "lcsc": "C5844212",
+      "pins": {
+        "sck": 4,
+        "miso": 5,
+        "mosi": 6,
+        "cs": 7,
+        "gdo0": 1,
+        "gdo2": 2
+      }
+    },
+    {
+      "chip": "CC1101",
+      "band": "433",
+      "module": "E07-400MM10S",
+      "lcsc": "C5844213",
+      "pins": {
+        "sck": 4,
+        "miso": 5,
+        "mosi": 6,
+        "cs": 15,
+        "gdo0": 10,
+        "gdo2": 11
+      }
+    }
+  ],
+  "i2c": {
+    "sda": 12,
+    "scl": 13,
+    "label": "Qwiic"
+  },
+  "uart": {
+    "tx": 17,
+    "rx": 18
+  },
+  "usb": {
+    "dm": 19,
+    "dp": 20
+  },
+  "mikrobus": {
+    "an": 8,
+    "rst": 40,
+    "cs": 34,
+    "sck": 36,
+    "miso": 37,
+    "mosi": 35,
+    "pwm": 38,
+    "int": 39
+  },
+  "ui": {
+    "button": 0,
+    "led": 26,
+    "led_active_high": true
+  },
+  "spare": {
+    "a": 14,
+    "b": 47,
+    "c": 48
+  },
+  "_region": [
+    "BANC uniquement : plage 868 elargie a 862000-928000 pour atteindre 868 ET 915 sur",
+    "la meme radio. carrier_khz reste 868350 (porteuse par defaut) ; pour mesurer a 915",
+    "on fait 'freq 915000' explicitement. max_dbm conduit inchange."
+  ],
+  "region": "bench",
+  "bands_allowed_khz": [
+    {
+      "radio": "433",
+      "low": 433050,
+      "high": 434790,
+      "carrier_khz": 433920,
+      "max_dbm": 10
+    },
+    {
+      "radio": "868",
+      "low": 862000,
+      "high": 928000,
+      "carrier_khz": 868350,
+      "max_dbm": 10
+    }
+  ]
+}

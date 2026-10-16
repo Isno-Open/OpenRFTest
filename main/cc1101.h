@@ -19,6 +19,7 @@ typedef struct {
     uint32_t dev_hz;
     int dbm;          /* puissance demandee, -128 = valeur brute */
     uint8_t pa;       /* valeur PATABLE effectivement ecrite */
+    uint8_t close_in; /* attenuation RX d'entree CLOSE_IN_RX en dB : 0, 6, 12, 18 (DN010) */
     bool tx, rx;
 } cc1101_state_t;
 
