@@ -34,6 +34,7 @@
 #include "board_pins.h"
 #include "ctrl.h"
 #include "web.h"
+#include "ap.h"
 
 static void show(int r)
 {
@@ -68,6 +69,22 @@ static int cmd_reg(int argc, char **argv)
     return 0;
 }
 
+static int cmd_wifi(int argc, char **argv)
+{
+    if (argc == 2 && strcmp(argv[1], "off") == 0) {
+        ap_sta_clear_creds();
+        printf("station effacee ; reboot pour revenir au point d'acces seul\n");
+        return 0;
+    }
+    if (argc != 3) { printf("wifi <ssid> <pass>  |  wifi off\n"); return 1; }
+    if (ap_sta_set_creds(argv[1], argv[2])) {
+        printf("station enregistree ; reboot pour rejoindre \"%s\" (l'IP LAN s'affiche a la connexion)\n", argv[1]);
+        return 0;
+    }
+    printf("echec d'enregistrement\n");
+    return 1;
+}
+
 static int cmd_rssi(int argc, char **argv)
 {
     (void)argc; (void)argv;
@@ -92,6 +109,8 @@ static int cmd_id(int argc, char **argv)
         printf("radio %s : PARTNUM 0x%02X VERSION 0x%02X : %s\n", ctrl_band_name(r), p, v,
                ok ? "CC1101 present" : "PAS de reponse (module absent ou bus muet)");
     }
+    const char *ip = ap_sta_ip();
+    if (ip[0]) printf("station IP (LAN) : %s  ->  http://%s/\n", ip, ip);
     return 0;
 }
 
@@ -149,6 +168,7 @@ void app_main(void)
     reg("tx", "tx on | off, emission continue", cmd_tx);
     reg("rx", "rx on | off, ecoute continue", cmd_rx);
     reg("reg", "reg 0xNN, lire un registre du CC1101 courant", cmd_reg);
+    reg("wifi", "wifi <ssid> <pass> | wifi off, rejoindre le LAN (pilotage reseau, API sur l'IP)", cmd_wifi);
     reg("rssi", "niveau recu", cmd_rssi);
     reg("status", "etat des radios", cmd_status);
     reg("id", "presence des CC1101", cmd_id);

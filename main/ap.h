@@ -17,6 +17,17 @@
 void ap_password_from_random(const unsigned char rnd[AP_PASSWORD_LEN], char *out, size_t sz);
 /* Construit le nom du reseau. Fonction pure. */
 bool ap_ssid_build(const unsigned char mac[6], const char *slug, char *out, size_t sz);
-/* Leve le point d'acces. Rend false sans mot de passe. */
+/* Leve le point d'acces. Rend false sans mot de passe. Si des identifiants
+ * station sont enregistres (ap_sta_set_creds), leve aussi le mode station
+ * (APSTA) pour rejoindre le LAN : l'API web devient joignable sur l'IP du LAN. */
 bool ap_start(const char *slug);
+
+/* Identifiants station (LAN), ranges en NVS. Prennent effet au prochain demarrage.
+ * Permet de piloter deux cartes a distance par HTTP sur le reseau, pas seulement
+ * sur le point d'acces local. Le mot de passe n'est jamais en dur : on provisionne
+ * par la console (« wifi <ssid> <pass> »). */
+bool ap_sta_set_creds(const char *ssid, const char *pass);
+void ap_sta_clear_creds(void);
+/* IP station courante, ou "" si non connectee. */
+const char *ap_sta_ip(void);
 #endif

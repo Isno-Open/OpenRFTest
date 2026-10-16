@@ -30,6 +30,7 @@ bool ap_ssid_build(const unsigned char mac[6], const char *slug, char *out, size
 #include "nvs_flash.h"
 
 static const char *TAG = "ap";
+static char s_sta_ip[16] = "";
 
 static bool password_get_or_create(char *out, size_t sz)
 {
@@ -45,6 +46,56 @@ static bool password_get_or_create(char *out, size_t sz)
     return ok;
 }
 
+/* --- identifiants station (LAN) en NVS, pour le pilotage reseau a distance --- */
+static bool sta_creds_get(char *ssid, size_t ss, char *pass, size_t ps)
+{
+    nvs_handle_t h;
+    if (nvs_open("openrftest", NVS_READONLY, &h) != ESP_OK) return false;
+    size_t a = ss, b = ps;
+    bool ok = nvs_get_str(h, "sta_ssid", ssid, &a) == ESP_OK && ssid[0]
+           && nvs_get_str(h, "sta_pass", pass, &b) == ESP_OK;
+    nvs_close(h);
+    return ok;
+}
+
+bool ap_sta_set_creds(const char *ssid, const char *pass)
+{
+    nvs_handle_t h;
+    if (nvs_open("openrftest", NVS_READWRITE, &h) != ESP_OK) return false;
+    bool ok = nvs_set_str(h, "sta_ssid", ssid) == ESP_OK
+           && nvs_set_str(h, "sta_pass", pass) == ESP_OK
+           && nvs_commit(h) == ESP_OK;
+    nvs_close(h);
+    return ok;
+}
+
+void ap_sta_clear_creds(void)
+{
+    nvs_handle_t h;
+    if (nvs_open("openrftest", NVS_READWRITE, &h) != ESP_OK) return;
+    nvs_erase_key(h, "sta_ssid");
+    nvs_erase_key(h, "sta_pass");
+    nvs_commit(h);
+    nvs_close(h);
+}
+
+const char *ap_sta_ip(void) { return s_sta_ip; }
+
+static void on_wifi(void *arg, esp_event_base_t base, int32_t id, void *data)
+{
+    (void)arg;
+    if (base == WIFI_EVENT && id == WIFI_EVENT_STA_START) {
+        esp_wifi_connect();
+    } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
+        s_sta_ip[0] = 0;
+        esp_wifi_connect();                 /* reconnexion automatique */
+    } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
+        ip_event_got_ip_t *e = data;
+        snprintf(s_sta_ip, sizeof s_sta_ip, IPSTR, IP2STR(&e->ip_info.ip));
+        ESP_LOGW(TAG, "station connectee, IP LAN : %s  (API : http://%s/)", s_sta_ip, s_sta_ip);
+    }
+}
+
 bool ap_start(const char *slug)
 {
     esp_err_t err = nvs_flash_init();
@@ -52,10 +103,16 @@ bool ap_start(const char *slug)
     if (err != ESP_OK) return false;
     if (esp_netif_init() != ESP_OK) return false;
     if (esp_event_loop_create_default() != ESP_OK) return false;
+
+    char sta_ssid[33] = {0}, sta_pass[65] = {0};
+    bool have_sta = sta_creds_get(sta_ssid, sizeof sta_ssid, sta_pass, sizeof sta_pass);
+
     esp_netif_create_default_wifi_ap();
+    if (have_sta) esp_netif_create_default_wifi_sta();
+
     wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
     if (esp_wifi_init(&cfg) != ESP_OK) return false;
-    if (esp_wifi_set_mode(WIFI_MODE_AP) != ESP_OK) return false;
+    if (esp_wifi_set_mode(have_sta ? WIFI_MODE_APSTA : WIFI_MODE_AP) != ESP_OK) return false;
 
     static char pw[AP_PASSWORD_LEN + 1], ssid[33];
     if (!password_get_or_create(pw, sizeof pw)) { ESP_LOGE(TAG, "pas de mot de passe : point d'acces NON leve"); return false; }
@@ -70,10 +127,21 @@ bool ap_start(const char *slug)
     wc.ap.max_connection = 4;
     wc.ap.authmode = WIFI_AUTH_WPA2_PSK;
     if (esp_wifi_set_config(WIFI_IF_AP, &wc) != ESP_OK) return false;
+
+    if (have_sta) {
+        esp_event_handler_instance_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_wifi, NULL, NULL);
+        esp_event_handler_instance_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_wifi, NULL, NULL);
+        wifi_config_t sc = {0};
+        strncpy((char *)sc.sta.ssid, sta_ssid, sizeof sc.sta.ssid - 1);
+        strncpy((char *)sc.sta.password, sta_pass, sizeof sc.sta.password - 1);
+        if (esp_wifi_set_config(WIFI_IF_STA, &sc) != ESP_OK) return false;
+    }
+
     if (esp_wifi_start() != ESP_OK) return false;
     ESP_LOGW(TAG, "point d'acces : %s", ssid);
     ESP_LOGW(TAG, "mot de passe  : %s", pw);
     ESP_LOGW(TAG, "page          : http://192.168.4.1/");
+    if (have_sta) ESP_LOGW(TAG, "station        : connexion a « %s » en cours (IP LAN annoncee a la connexion)", sta_ssid);
     return true;
 }
 #endif
