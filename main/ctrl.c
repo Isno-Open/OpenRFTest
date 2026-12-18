@@ -1,6 +1,7 @@
 #include "ctrl.h"
 #include "board_pins.h"
 #include "driver/gpio.h"
+#include "driver/ledc.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -29,7 +30,46 @@ static int band_mhz(int r) { return atoi(RADIOS[r].band); }
  * dediee porte le clignotement ; les reglages ne font que poser l'etat actif. */
 static volatile bool s_radio_active = false;
 
-static void led_raw(bool on) { if (BOARD_PIN_LED >= 0) gpio_set_level(BOARD_PIN_LED, on == (bool)BOARD_LED_ACTIVE_HIGH); }
+/* Carte a LED RGB declaree : le temoin est le canal VERT, en PWM a intensite douce (environ 8 %,
+ * valeur validee par Olivier au banc de la Super v1.1 le 2026-12-18 : le plein feu genait sur un
+ * banc allume en permanence). Les deux autres canaux restent eteints. Sinon, la LED simple en
+ * tout-ou-rien, comme avant. */
+#define LED_HAS_RGB (BOARD_PIN_LED_RED >= 0 && BOARD_PIN_LED_GREEN >= 0 && BOARD_PIN_LED_BLUE >= 0)
+#define LED_SOFT_DUTY 20   /* sur 255 */
+#define LED_CH_GREEN  1
+
+static void led_raw(bool on)
+{
+#if LED_HAS_RGB
+    ledc_set_duty(LEDC_LOW_SPEED_MODE, LED_CH_GREEN, on ? LED_SOFT_DUTY : 0);
+    ledc_update_duty(LEDC_LOW_SPEED_MODE, LED_CH_GREEN);
+#else
+    if (BOARD_PIN_LED >= 0) gpio_set_level(BOARD_PIN_LED, on == (bool)BOARD_LED_ACTIVE_HIGH);
+#endif
+}
+
+/* Prepare la sortie du temoin. Rend false si la carte n'en declare aucun. */
+static bool led_setup(void)
+{
+#if LED_HAS_RGB
+    ledc_timer_config_t t = {.speed_mode = LEDC_LOW_SPEED_MODE, .duty_resolution = LEDC_TIMER_8_BIT,
+                             .timer_num = LEDC_TIMER_0, .freq_hz = 5000, .clk_cfg = LEDC_AUTO_CLK};
+    ledc_timer_config(&t);
+    const int pins[3] = {BOARD_PIN_LED_RED, BOARD_PIN_LED_GREEN, BOARD_PIN_LED_BLUE};
+    for (int i = 0; i < 3; i++) {
+        /* Sortie inversee si la LED s'allume a l'etat bas (anode commune) : duty 0 = eteinte. */
+        ledc_channel_config_t c = {.gpio_num = pins[i], .speed_mode = LEDC_LOW_SPEED_MODE, .channel = i,
+                                   .timer_sel = LEDC_TIMER_0, .duty = 0,
+                                   .flags.output_invert = BOARD_LED_ACTIVE_HIGH ? 0 : 1};
+        ledc_channel_config(&c);
+    }
+    return true;
+#else
+    if (BOARD_PIN_LED < 0) return false;
+    gpio_set_direction(BOARD_PIN_LED, GPIO_MODE_OUTPUT);
+    return true;
+#endif
+}
 
 /* Actif = au moins une radio en TX ou RX. Recalcule a chaque changement d'etat. */
 static void led_refresh(void)
@@ -68,8 +108,7 @@ static const char *reapply(int r)
 void ctrl_init(void)
 {
     s_lock = xSemaphoreCreateRecursiveMutex();
-    if (BOARD_PIN_LED >= 0) {
-        gpio_set_direction(BOARD_PIN_LED, GPIO_MODE_OUTPUT);
+    if (led_setup()) {
         led_raw(true);   /* allumee des l'init : la carte vit, radio au repos */
         xTaskCreate(led_task, "led", 2048, NULL, 1, NULL);
     }
