@@ -31,6 +31,10 @@ def header(d):
         "#define BOARD_PIN_BUTTON    %d" % ui.get("button", -1),
         "#define BOARD_PIN_LED       %d" % ui.get("led", -1),
         "#define BOARD_LED_ACTIVE_HIGH %d" % (1 if ui.get("led_active_high", True) else 0),
+        # LED RGB declaree (Super v1.1) : -1 partout sinon, et le firmware garde la LED simple.
+        "#define BOARD_PIN_LED_RED   %d" % ui.get("led_rgb", {}).get("red", -1),
+        "#define BOARD_PIN_LED_GREEN %d" % ui.get("led_rgb", {}).get("green", -1),
+        "#define BOARD_PIN_LED_BLUE  %d" % ui.get("led_rgb", {}).get("blue", -1),
         "#define BOARD_PIN_SPI_SCK   %d" % radios[0]["pins"]["sck"],
         "#define BOARD_PIN_SPI_MISO  %d" % radios[0]["pins"]["miso"],
         "#define BOARD_PIN_SPI_MOSI  %d" % radios[0]["pins"]["mosi"],
