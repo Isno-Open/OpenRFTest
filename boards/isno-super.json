@@ -114,7 +114,7 @@
     "rapport cyclique (PWM, LEDC), PAR CANAL. Equilibre du 2026-12-18 sur la carte 2 : a",
     "8 % partout, le « magenta » sortait tres bleu, le bleu (R1, 33 ohms) dominant le rouge",
     "(R90, 330 ohms). D'ou rouge 8, bleu 3 : le magenta (rouge et bleu) s'equilibre, et le",
-    "bleu seul reste lisible a 3 %, c'est voulu. Vert 0 : aucun etat ne l'allume. 0 est",
+    "bleu seul reste lisible a 3 %, c'est voulu. Vert 0 : aucun etat du launcher ne l'allume ; le chargeur, lui, l'allume plein en GPIO simple pendant sa fenetre (board_boot_led.h). 0 est",
     "permis, un canal eteint ; check.py borne de 0 a 100. Ce ne sont pas des broches :",
     "check.py ne les compte pas comme telles."
   ],
