@@ -4,9 +4,9 @@
     "La CI du launcher compare ce fichier au sien et refuse la divergence : une copie",
     "inevitable se verifie, elle ne se maintient pas a la main. Ne pas modifier ici."
   ],
+  "ap_slug": "Super",
   "id": "isno-super",
   "name": "ISNO Super",
-  "ap_slug": "Super",
   "registry_model": "isno-super",
   "internal_dir": "boards/super",
   "mcu": "esp32s3",
@@ -80,6 +80,19 @@
     "mosi": 35,
     "pwm": 38,
     "int": 39
+  },
+  "_mikrobus_link": [
+    "Ce qui arrive jusqu'au connecteur mikroBUS, lu par OpenIsnoClick pour refuser une Click qui ne",
+    "peut pas marcher. `i2c` nomme le bloc du bus cable : SDA et SCL relient J2 (mikroBUS) et J4",
+    "(Qwiic) au meme bus, constat du 2026-11-23 sur la v1.1.",
+    "`max_ma_3v3` et `max_ma_5v` : courant disponible pour la Click. BUDGET CALCULE, PAS MESURE",
+    "(environ 255 et 459 mA sous les 500 mA de l'USB), arrondi vers le bas. Une Click plus",
+    "gourmande demande une alimentation externe. Pas d'`uart` declare : cablage non releve."
+  ],
+  "mikrobus_link": {
+    "i2c": "i2c",
+    "max_ma_3v3": 250,
+    "max_ma_5v": 450
   },
   "_ui": [
     "Releve le 2026-12-12 dans boards/super/openprofalux-pcb.kicad_pcb (OpenHardware,",
