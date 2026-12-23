@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Engendre board_pins.h depuis une declaration de carte.
 
-    python3 tools/gen_board.py boards/isno-super.json build/board_pins.h
+    python3 tools/gen_board.py boards/isno-super.json build/board_pins.h [variants/client.json]
 
 Meme format que les declarations d'isno-launcher : les broches, les radios et,
 par radio, la plage autorisee, la porteuse et la puissance conduite maximale.
@@ -10,7 +10,35 @@ configuration : rien d'engendre n'est commis.
 """
 import json, sys
 
-def header(d):
+def limits(d, v):
+    """Les limites d'emission d'une variante, verifiees contre la carte. Sans variante : aucune."""
+    if v is None:
+        return ["#define BOARD_TX_LIMITED    0"]
+    missing = [k for k in ("max_tx_ms", "max_tx_ms_per_hour", "max_baud", "max_dev_hz", "raw_pa", "tx_bands_khz") if k not in v]
+    if missing:
+        raise SystemExit("variante sans %s" % ", ".join(missing))
+    if not 0 < v["max_tx_ms"] <= v["max_tx_ms_per_hour"] // 2:
+        raise SystemExit("max_tx_ms : positif, et au plus la moitie de max_tx_ms_per_hour")
+    bands = {b["radio"]: b for b in d["bands_allowed_khz"]}
+    rows = []
+    for r in d["radios"]:
+        t, b = v["tx_bands_khz"].get(r["band"]), bands[r["band"]]
+        if t is None:
+            raise SystemExit("variante sans sous-bande d'emission pour la radio %s" % r["band"])
+        if not b["low"] <= t["low"] <= b["carrier_khz"] <= t["high"] <= b["high"]:
+            raise SystemExit("sous-bande %s hors de la plage declaree, ou sans la porteuse" % r["band"])
+        rows.append("{ %d, %d }" % (t["low"], t["high"]))
+    return [
+        "#define BOARD_TX_LIMITED    1",
+        "#define BOARD_TX_MAX_MS     %d" % v["max_tx_ms"],
+        "#define BOARD_TX_HOUR_MS    %d" % v["max_tx_ms_per_hour"],
+        "#define BOARD_TX_MAX_BAUD   %d" % v["max_baud"],
+        "#define BOARD_TX_MAX_DEV_HZ %d" % v["max_dev_hz"],
+        "#define BOARD_TX_RAW_PA     %d" % (1 if v["raw_pa"] else 0),
+        "#define BOARD_TX_BANDS_INIT { %s }   /* kHz, bornes incluses, dans l'ordre des radios */" % ", ".join(rows),
+    ]
+
+def header(d, variant=None):
     ui = d.get("ui", {})
     radios = d["radios"]
     spi = {(r["pins"]["sck"], r["pins"]["miso"], r["pins"]["mosi"]) for r in radios}
@@ -53,14 +81,15 @@ def header(d):
         L.append('    { "%s", %d, %d, %d, %d, %d, %d, %d }, \\' % (
             r["band"], r["pins"]["cs"], r["pins"]["gdo0"], r["pins"]["gdo2"],
             b["low"], b["high"], b["carrier_khz"], b["max_dbm"]))
-    L += ["}", "", "#endif"]
+    L += ["}", ""] + limits(d, variant) + ["", "#endif"]
     return "\n".join(L) + "\n"
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
+    if len(sys.argv) not in (3, 4):
         raise SystemExit(__doc__)
     d = json.load(open(sys.argv[1], encoding="utf-8"))
-    text = header(d)
+    variant = json.load(open(sys.argv[3], encoding="utf-8")) if len(sys.argv) == 4 else None
+    text = header(d, variant)
     try:
         if open(sys.argv[2], encoding="utf-8").read() == text:
             sys.exit(0)   # inchange : ne pas toucher au fichier, sinon tout recompile

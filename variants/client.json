@@ -1,0 +1,22 @@
+{
+  "_comment": [
+    "Limites d'emission de l'image servie par le hub, installee par des particuliers. L'image complete, a flasher par",
+    "USB, n'en a aucune : elle sert au laboratoire, qui a besoin de l'emission continue.",
+    "`max_tx_ms` : duree d'une emission commandee. `max_tx_ms_per_hour` : 1 % d'une heure, le temps d'emission permis en",
+    "868,0 a 868,6 MHz. `tx_bands_khz` reste a l'interieur de cette sous-bande, spectre du signal compris ; les autres",
+    "sous-bandes du 868 n'autorisent pas toutes 1 %. En 433 (10 % permis) la meme duree s'applique, par simplicite.",
+    "`max_baud` et `max_dev_hz` bornent la largeur du signal ; ils couvrent io-homecontrol (38400 bauds, 19040 Hz).",
+    "`raw_pa` : une valeur PATABLE brute contourne la puissance declaree, refusee ici.",
+    "L'ecoute n'est pas limitee."
+  ],
+  "id": "client",
+  "max_tx_ms": 5000,
+  "max_tx_ms_per_hour": 36000,
+  "max_baud": 38400,
+  "max_dev_hz": 20000,
+  "raw_pa": false,
+  "tx_bands_khz": {
+    "433": { "low": 433150, "high": 434690 },
+    "868": { "low": 868100, "high": 868500 }
+  }
+}

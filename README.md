@@ -56,6 +56,19 @@ Sur la Super, OpenRFTest est une image du catalogue : le launcher l'installe dan
 emplacement applicatif et la lance ; elle confirme son démarrage, et un reset rend la
 main au launcher.
 
+## Deux images pour la Super
+
+| Image | Pour qui | Émission |
+|---|---|---|
+| complète, à flasher par USB | laboratoire, banc | continue, sans limite de durée |
+| client (`-DVARIANT=client`), pour le hub | propriétaire d'une Super | 5 s au plus à la fois, 36 s par heure au plus |
+
+L'image client garde l'auto-test et l'écoute sans limite. Elle n'émet que de 868,1 à 868,5 MHz et de 433,15 à
+434,69 MHz, et refuse les valeurs PATABLE brutes. Ces limites se déclarent dans `variants/client.json`.
+
+⚠️ Le compte du temps d'émission repart à zéro au redémarrage. Et un reset pendant une émission laisse le CC1101
+émettre jusqu'à ce qu'un firmware le remette à zéro : arrêter l'émission avant de redémarrer.
+
 ## L'API de la page
 
 `GET /api/state` rend l'état des radios en JSON. `POST /api/set` applique, dans l'ordre,

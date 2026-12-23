@@ -16,6 +16,7 @@ essai() {
 }
 essai rf_regs main/rf_regs.c
 essai ap main/ap.c
+essai tx_budget main/tx_budget.c
 for b in boards/*.json; do
   if python3 tools/gen_board.py "$b" "$T/h.h" && grep -q BOARD_RADIOS_INIT "$T/h.h"; then echo "ok    en-tete $(basename "$b")"; else echo "ECHEC en-tete $b"; FAIL=1; fi
 done
@@ -26,4 +27,10 @@ d=json.load(open('boards/isno-super.json')); d['radios'][1]['pins']['sck']=40
 json.dump(d,open(sys.argv[1],'w'))
 PY
 if python3 tools/gen_board.py "$T/mut.json" "$T/m.h" 2>/dev/null; then echo "ECHEC le generateur accepte deux bus SPI"; FAIL=1; else echo "ok    le generateur refuse deux bus SPI"; fi
+# L'image client : limites presentes, et une carte dont une radio n'a pas de sous-bande est refusee.
+if python3 tools/gen_board.py boards/isno-super.json "$T/c.h" variants/client.json && grep -q 'BOARD_TX_LIMITED *1' "$T/c.h" && grep -q 'BOARD_TX_LIMITED *0' "$T/h.h"; then echo "ok    limites de l'image client"; else echo "ECHEC limites de l'image client"; FAIL=1; fi
+for m in "d['tx_bands_khz'].pop('868')" "d['tx_bands_khz']['868'].update(high=871000)" "d.pop('max_tx_ms')"; do
+  python3 -c "import json,sys;d=json.load(open('variants/client.json'));$m;json.dump(d,open(sys.argv[1],'w'))" "$T/v.json"
+  if python3 tools/gen_board.py boards/isno-super.json "$T/m.h" "$T/v.json" 2>/dev/null; then echo "ECHEC le generateur accepte : $m"; FAIL=1; else echo "ok    le generateur refuse : $m"; fi
+done
 exit $FAIL
