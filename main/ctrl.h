@@ -31,6 +31,10 @@ const char *ctrl_tx(bool on);
 const char *ctrl_rx(bool on);
 
 const cc1101_state_t *ctrl_state(int radio);
+bool ctrl_present(int radio, uint8_t *partnum, uint8_t *version);
+uint8_t ctrl_marcstate(int radio);
+int  ctrl_rssi_dbm(int radio);
+uint8_t ctrl_read_reg(int radio, uint8_t addr);
 
 /* L'auto-test fonctionnel, sans instrument : presence, transitions repos/TX/RX,
  * RSSI lisible, refus hors declaration. `cb` recoit chaque verification ; rend

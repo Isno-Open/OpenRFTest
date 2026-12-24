@@ -30,4 +30,5 @@ idf_component_register(SRCS "main.c" "ctrl.c" "cc1101.c" "rf_regs.c" "ap.c" "web
                        INCLUDE_DIRS "." "${BOARD_HDR_DIR}"
                        EMBED_FILES "rftest.html"
                        PRIV_REQUIRES console driver esp_driver_gpio esp_driver_ledc esp_driver_spi app_update esp_timer
-                                     esp_wifi esp_http_server esp_netif esp_event nvs_flash esp_hw_support)
+                                     esp_wifi esp_http_server esp_netif esp_event nvs_flash esp_hw_support mdns)
+target_compile_definitions(${COMPONENT_LIB} PRIVATE APP_VERSION="${PROJECT_VER}")

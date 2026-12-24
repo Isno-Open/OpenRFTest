@@ -6,6 +6,8 @@
     "868,0 a 868,6 MHz. `tx_bands_khz` reste a l'interieur de cette sous-bande, spectre du signal compris ; les autres",
     "sous-bandes du 868 n'autorisent pas toutes 1 %. En 433 (10 % permis) la meme duree s'applique, par simplicite.",
     "`max_baud` et `max_dev_hz` bornent la largeur du signal ; ils couvrent io-homecontrol (38400 bauds, 19040 Hz).",
+    "`max_ook_baud` : sans mise en forme, l OOK deborde bien plus que la 2-FSK. Calcul du 24/12/2026, part de la puissance",
+    "au-dela de 100 kHz de chaque cote : 0,94 % a 38400 bauds, 0,22 % a 9600. A mesurer au banc.",
     "`raw_pa` : une valeur PATABLE brute contourne la puissance declaree, refusee ici.",
     "L'ecoute n'est pas limitee."
   ],
@@ -13,6 +15,7 @@
   "max_tx_ms": 5000,
   "max_tx_ms_per_hour": 36000,
   "max_baud": 38400,
+  "max_ook_baud": 9600,
   "max_dev_hz": 20000,
   "raw_pa": false,
   "tx_bands_khz": {

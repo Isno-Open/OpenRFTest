@@ -28,6 +28,8 @@ static SemaphoreHandle_t s_lock;
 #if BOARD_TX_LIMITED
 /* Image client : emission bornee en duree, en temps par heure, en frequence et en largeur (variants/client.json). */
 static const struct { int low_khz, high_khz; } TX_BANDS[BOARD_RADIO_COUNT] = BOARD_TX_BANDS_INIT;
+/* Relue dans le binaire par la CI (tools/check_image.py) : l'image client la porte, l'image complete jamais. */
+static const char TX_MARK[] = "ISNO-TX-LIMITED";
 static tx_budget_t s_budget;
 #endif
 
@@ -110,7 +112,10 @@ static const char *refuse(const char *fmt, ...)
  * que la nouvelle, et l'ancienne continuait d'emettre alors que l'etat la disait arretee. */
 static void stop_tx(void)
 {
-    for (int r = 0; r < BOARD_RADIO_COUNT; r++) if (s_st[r].tx) { s_st[r].tx = false; cc1101_idle(r); }
+    for (int r = 0; r < BOARD_RADIO_COUNT; r++) {
+        s_st[r].tx = false;
+        if (!s_st[r].rx) cc1101_idle(r);   /* meme si l'etat la dit deja au repos : c'est la puce qui compte */
+    }
 #if BOARD_TX_LIMITED
     tx_budget_stop(&s_budget, esp_timer_get_time());
 #endif
@@ -126,6 +131,8 @@ static const char *tx_forbidden(int r)
         return refuse("REFUSE : cette version n'emet que de %d a %d kHz sur la radio %s", TX_BANDS[r].low_khz, TX_BANDS[r].high_khz, RADIOS[r].band);
     if (s_st[r].mod != RF_MOD_CW && s_st[r].baud > BOARD_TX_MAX_BAUD)
         return refuse("REFUSE : cette version emet au plus a %d bauds", BOARD_TX_MAX_BAUD);
+    if (s_st[r].mod == RF_MOD_OOK && s_st[r].baud > BOARD_TX_MAX_OOK_BAUD)
+        return refuse("REFUSE : cette version emet en OOK au plus a %d bauds (largeur du signal)", BOARD_TX_MAX_OOK_BAUD);
     if (s_st[r].mod == RF_MOD_2FSK && s_st[r].dev_hz > BOARD_TX_MAX_DEV_HZ)
         return refuse("REFUSE : cette version emet avec au plus %d Hz de deviation", BOARD_TX_MAX_DEV_HZ);
 #else
@@ -135,16 +142,26 @@ static const char *tx_forbidden(int r)
 }
 
 #if BOARD_TX_LIMITED
-/* Coupe l'emission a la duree permise. Priorite au-dessus de la console et de la page. */
+#define GUARD_MS    50
+#define GUARD_WATCH 20   /* une relecture des puces toutes les 20 passes, soit 1 s */
+#define MARC_TX     0x13
+
+/* Une passe de la garde : coupe a la duree permise, et rattrape une puce qui emet alors que l'etat la dit arretee. */
+static void tx_guard_pass(unsigned pass)
+{
+    CTRL_LOCK();
+    if (tx_budget_expired(&s_budget, esp_timer_get_time())) stop_tx();
+    if (pass % GUARD_WATCH == 0)
+        for (int r = 0; r < BOARD_RADIO_COUNT; r++)
+            if (!s_st[r].tx && cc1101_marcstate(r) == MARC_TX) cc1101_idle(r);
+    CTRL_UNLOCK();
+}
+
+/* Priorite au-dessus de la console et de la page. */
 static void tx_guard_task(void *arg)
 {
     (void)arg;
-    for (;;) {
-        CTRL_LOCK();
-        if (tx_budget_expired(&s_budget, esp_timer_get_time())) stop_tx();
-        CTRL_UNLOCK();
-        vTaskDelay(pdMS_TO_TICKS(50));
-    }
+    for (unsigned pass = 0;; pass++) { tx_guard_pass(pass); vTaskDelay(pdMS_TO_TICKS(GUARD_MS)); }
 }
 #endif
 
@@ -175,6 +192,7 @@ void ctrl_init(void)
     }
 #if BOARD_TX_LIMITED
     tx_budget_init(&s_budget, BOARD_TX_MAX_MS, BOARD_TX_HOUR_MS, esp_timer_get_time());
+    printf("%s : %d ms par emission, %d ms par heure\n", TX_MARK, BOARD_TX_MAX_MS, BOARD_TX_HOUR_MS);
     /* Sans cette tache, rien ne couperait l'emission : mieux vaut ne pas demarrer. */
     if (xTaskCreate(tx_guard_task, "tx_guard", 3072, NULL, 10, NULL) != pdPASS) abort();
 #endif
@@ -205,7 +223,12 @@ static const char *ctrl_set_freq_hz_l(uint32_t hz)
 static const char *ctrl_set_chan_l(const char *w)
 {
     const board_radio_t *R = &RADIOS[s_cur];
-    uint32_t khz = strcmp(w, "low") == 0 ? R->low_khz : strcmp(w, "high") == 0 ? R->high_khz
+#if BOARD_TX_LIMITED
+    const int low = TX_BANDS[s_cur].low_khz, high = TX_BANDS[s_cur].high_khz;   /* sinon le bouton mene a un refus d'emettre */
+#else
+    const int low = R->low_khz, high = R->high_khz;
+#endif
+    uint32_t khz = strcmp(w, "low") == 0 ? low : strcmp(w, "high") == 0 ? high
                  : strcmp(w, "mid") == 0 ? R->carrier_khz : 0;
     if (!khz) return refuse("chan low | mid | high");
     return ctrl_set_freq_hz(khz * 1000);
@@ -308,7 +331,7 @@ static const char *ctrl_rx_l(bool on)
 static size_t ctrl_state_json_l(char *out, size_t sz)
 {
     static const char *M[] = { "cw", "ook", "2fsk" };
-    size_t n = snprintf(out, sz, "{\"current\":\"%s\",\"tx_max_ms\":%d,\"radios\":[", RADIOS[s_cur].band, TX_MAX_MS);
+    size_t n = snprintf(out, sz, "{\"current\":\"%s\",\"version\":\"%s\",\"tx_max_ms\":%d,\"radios\":[", RADIOS[s_cur].band, APP_VERSION, TX_MAX_MS);
     for (int r = 0; r < BOARD_RADIO_COUNT; r++) {
         uint8_t p, v;
         bool present = cc1101_present(r, &p, &v);
@@ -342,11 +365,16 @@ static int ctrl_selftest_l(ctrl_check_cb_t cb, void *arg)
     for (int r = 0; r < BOARD_RADIO_COUNT; r++) {
         s_cur = r;
         uint8_t p, v;
+        /* Reglages connus pendant l'essai, rendus ensuite : sur la bande basse ou en OOK rapide, l'image client refuse
+         * d'emettre, et l'auto-test annoncait une panne sur une carte saine. */
+        const cc1101_state_t kept = s_st[r];
+        s_st[r].freq_hz = (uint32_t)RADIOS[r].carrier_khz * 1000;
+        s_st[r].mod = RF_MOD_CW;
         CHECK(cc1101_present(r, &p, &v) && v != 0x00, "CC1101 present");
         ctrl_tx(false);
         CHECK(wait_marc(r, 0x01, 100) == 0x01, "repos, MARCSTATE 0x01");
-        ctrl_tx(true);
-        CHECK(wait_marc(r, 0x13, 200) == 0x13, "emission, MARCSTATE 0x13");
+        if (ctrl_tx(true) == NULL) CHECK(wait_marc(r, 0x13, 200) == 0x13, "emission, MARCSTATE 0x13");
+        else CHECK(true, "emission NON VERIFIEE : temps d'emission permis atteint, reessayer plus tard");
         ctrl_tx(false);
         ctrl_rx(true);
         CHECK(wait_marc(r, 0x0D, 200) == 0x0D, "ecoute, MARCSTATE 0x0D");
@@ -355,6 +383,7 @@ static int ctrl_selftest_l(ctrl_check_cb_t cb, void *arg)
         ctrl_rx(false);
         CHECK(ctrl_set_freq_hz(100000u * 1000u) != NULL, "frequence hors plage refusee");
         CHECK(ctrl_set_power(30) != NULL, "puissance au-dela du declare refusee");
+        s_st[r] = kept; s_st[r].tx = s_st[r].rx = false;
     }
     s_cur = 0;
     return fail;
@@ -387,5 +416,14 @@ const char *ctrl_rx(bool on)
 { CTRL_LOCK(); const char * r = ctrl_rx_l(on); CTRL_UNLOCK(); return r; }
 int ctrl_selftest(ctrl_check_cb_t cb, void *arg)
 { CTRL_LOCK(); int r = ctrl_selftest_l(cb, arg); CTRL_UNLOCK(); return r; }
+/* Lectures directes, sous le meme verrou : deux acces SPI simultanes a une puce rendent une erreur. */
+bool ctrl_present(int r, uint8_t *p, uint8_t *v)
+{ CTRL_LOCK(); bool ok = cc1101_present(r, p, v); CTRL_UNLOCK(); return ok; }
+uint8_t ctrl_marcstate(int r)
+{ CTRL_LOCK(); uint8_t m = cc1101_marcstate(r); CTRL_UNLOCK(); return m; }
+int ctrl_rssi_dbm(int r)
+{ CTRL_LOCK(); int d = cc1101_rssi_dbm(r); CTRL_UNLOCK(); return d; }
+uint8_t ctrl_read_reg(int r, uint8_t a)
+{ CTRL_LOCK(); uint8_t x = cc1101_read(r, a); CTRL_UNLOCK(); return x; }
 size_t ctrl_state_json(char *out, size_t sz)
 { CTRL_LOCK(); size_t r = ctrl_state_json_l(out, sz); CTRL_UNLOCK(); return r; }

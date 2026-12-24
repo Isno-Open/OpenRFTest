@@ -24,7 +24,7 @@ static esp_err_t h_page(httpd_req_t *r)
 
 static esp_err_t h_state(httpd_req_t *r)
 {
-    static char buf[1024];
+    static char buf[1536];
     size_t n = ctrl_state_json(buf, sizeof buf);
     httpd_resp_set_type(r, "application/json");
     return httpd_resp_send(r, buf, n);

@@ -28,8 +28,10 @@ bool ap_ssid_build(const unsigned char mac[6], const char *slug, char *out, size
 #include "esp_wifi.h"
 #include "nvs.h"
 #include "nvs_flash.h"
+#include "mdns.h"
 
 static const char *TAG = "ap";
+#define HOST_NAME "openrftest"   /* http://openrftest.local/ sur le reseau du proprietaire */
 static char s_sta_ip[16] = "";
 
 static bool password_get_or_create(char *out, size_t sz)
@@ -54,6 +56,19 @@ static bool sta_creds_get(char *ssid, size_t ss, char *pass, size_t ps)
     size_t a = ss, b = ps;
     bool ok = nvs_get_str(h, "sta_ssid", ssid, &a) == ESP_OK && ssid[0]
            && nvs_get_str(h, "sta_pass", pass, &b) == ESP_OK;
+    nvs_close(h);
+    return ok;
+}
+
+/* Le Wi-Fi que le launcher ISNO a deja recu du proprietaire et depose pour les firmwares qu'il lance (contrat :
+ * isno-launcher, isno_core/wifi_share.h). Lu a chaque demarrage, jamais recopie ; un reseau saisi ici prime. */
+static bool launcher_creds_get(char *ssid, size_t ss, char *pass, size_t ps)
+{
+    nvs_handle_t h;
+    if (nvs_open("isno_wifi", NVS_READONLY, &h) != ESP_OK) return false;
+    size_t a = ss, b = ps;
+    bool ok = nvs_get_str(h, "ssid", ssid, &a) == ESP_OK && ssid[0]
+           && nvs_get_str(h, "pass", pass, &b) == ESP_OK && (pass[0] == 0 || strlen(pass) >= 8);
     nvs_close(h);
     return ok;
 }
@@ -105,13 +120,18 @@ bool ap_start(const char *slug)
     if (esp_event_loop_create_default() != ESP_OK) return false;
 
     char sta_ssid[33] = {0}, sta_pass[65] = {0};
-    bool have_sta = sta_creds_get(sta_ssid, sizeof sta_ssid, sta_pass, sizeof sta_pass);
+    bool have_sta = sta_creds_get(sta_ssid, sizeof sta_ssid, sta_pass, sizeof sta_pass)
+                 || launcher_creds_get(sta_ssid, sizeof sta_ssid, sta_pass, sizeof sta_pass);
 
     /* AP toujours ; si des identifiants station sont ranges, APSTA pour rejoindre
      * le LAN sans perdre le point d'acces. L'AP suit alors le canal de la station
      * (une seule radio), ce qui est normal et fonctionne. */
     esp_netif_create_default_wifi_ap();
-    if (have_sta) esp_netif_create_default_wifi_sta();
+    if (have_sta) {
+        esp_netif_set_hostname(esp_netif_create_default_wifi_sta(), HOST_NAME);
+        if (mdns_init() == ESP_OK && mdns_hostname_set(HOST_NAME) == ESP_OK)
+            mdns_service_add("OpenRFTest", "_http", "_tcp", 80, NULL, 0);
+    }
     wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
     if (esp_wifi_init(&cfg) != ESP_OK) return false;
     if (esp_wifi_set_mode(have_sta ? WIFI_MODE_APSTA : WIFI_MODE_AP) != ESP_OK) return false;

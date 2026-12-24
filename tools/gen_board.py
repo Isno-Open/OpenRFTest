@@ -14,7 +14,7 @@ def limits(d, v):
     """Les limites d'emission d'une variante, verifiees contre la carte. Sans variante : aucune."""
     if v is None:
         return ["#define BOARD_TX_LIMITED    0"]
-    missing = [k for k in ("max_tx_ms", "max_tx_ms_per_hour", "max_baud", "max_dev_hz", "raw_pa", "tx_bands_khz") if k not in v]
+    missing = [k for k in ("max_tx_ms", "max_tx_ms_per_hour", "max_baud", "max_ook_baud", "max_dev_hz", "raw_pa", "tx_bands_khz") if k not in v]
     if missing:
         raise SystemExit("variante sans %s" % ", ".join(missing))
     if not 0 < v["max_tx_ms"] <= v["max_tx_ms_per_hour"] // 2:
@@ -33,6 +33,7 @@ def limits(d, v):
         "#define BOARD_TX_MAX_MS     %d" % v["max_tx_ms"],
         "#define BOARD_TX_HOUR_MS    %d" % v["max_tx_ms_per_hour"],
         "#define BOARD_TX_MAX_BAUD   %d" % v["max_baud"],
+        "#define BOARD_TX_MAX_OOK_BAUD %d" % v["max_ook_baud"],
         "#define BOARD_TX_MAX_DEV_HZ %d" % v["max_dev_hz"],
         "#define BOARD_TX_RAW_PA     %d" % (1 if v["raw_pa"] else 0),
         "#define BOARD_TX_BANDS_INIT { %s }   /* kHz, bornes incluses, dans l'ordre des radios */" % ", ".join(rows),

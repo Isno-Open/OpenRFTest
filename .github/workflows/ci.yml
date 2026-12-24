@@ -26,6 +26,7 @@ jobs:
         run: |
           . $IDF_PATH/export.sh >/dev/null
           idf.py -B build -DSDKCONFIG=build/sdkconfig -DIDF_TARGET=${{ matrix.target }} -DBOARD=${{ matrix.board }} -DVARIANT=${{ matrix.variant }} build
+          python3 tools/check_image.py build/openrftest.bin ${{ matrix.variant }}
       - uses: actions/upload-artifact@v7.0.1
         with:
           name: openrftest-${{ matrix.board }}${{ matrix.variant && format('-{0}', matrix.variant) }}

@@ -17,6 +17,13 @@ essai() {
 essai rf_regs main/rf_regs.c
 essai ap main/ap.c
 essai tx_budget main/tx_budget.c
+# ctrl.c execute en vrai avec les limites de l'image client, face a une fausse radio.
+mkdir -p "$T/client"
+python3 tools/gen_board.py boards/isno-super.json "$T/client/board_pins.h" variants/client.json || FAIL=1
+essai ctrl -Itest/shim -I"$T/client" main/rf_regs.c main/tx_budget.c
+# Chaque appel de controle retire de ctrl.c doit faire echouer cet essai.
+if test/mutations_ctrl.sh "$T/client" >"$T/mut" 2>&1; then echo "ok    mutations ctrl  $(tail -1 "$T/mut")"; else echo "ECHEC mutations ctrl"; sed 's/^/      /' "$T/mut"; FAIL=1; fi
+python3 test/test_check_image.py || FAIL=1
 for b in boards/*.json; do
   if python3 tools/gen_board.py "$b" "$T/h.h" && grep -q BOARD_RADIOS_INIT "$T/h.h"; then echo "ok    en-tete $(basename "$b")"; else echo "ECHEC en-tete $b"; FAIL=1; fi
 done
