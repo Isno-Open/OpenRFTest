@@ -3,6 +3,7 @@
 #include "driver/spi_master.h"
 #include "driver/gpio.h"
 #include "esp_log.h"
+#include "esp_rom_sys.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include <string.h>
@@ -20,12 +21,20 @@ enum { IOCFG2 = 0x00, IOCFG0 = 0x02, FIFOTHR = 0x03, PKTLEN = 0x06, PKTCTRL1 = 0
        FSCAL2 = 0x24, FSCAL1 = 0x25, FSCAL0 = 0x26, TEST2 = 0x2C, TEST1 = 0x2D,
        TEST0 = 0x2E, PARTNUM = 0x30, VERSION = 0x31, RSSI = 0x34, MARCSTATE = 0x35,
        PATABLE = 0x3E };
+enum { MARC_IDLE = 0x01, MARC_TX = 0x13 };
 enum { SRES = 0x30, SRX = 0x34, STX = 0x35, SIDLE = 0x36, SFRX = 0x3A, SFTX = 0x3B };
 
+/* Un echange rate se retente ; il ne redemarre JAMAIS la carte : un redemarrage pendant une emission laisserait la puce
+ * emettre, puisqu'elle n'obeit qu'au SPI. L'appelant qui doit etre sur (cc1101_idle) relit l'etat de la puce. */
 static void xfer(int r, uint8_t *tx, uint8_t *rx, size_t n)
 {
     spi_transaction_t t = { .length = 8 * n, .tx_buffer = tx, .rx_buffer = rx };
-    ESP_ERROR_CHECK(spi_device_polling_transmit(s_dev[r], &t));
+    esp_err_t e = ESP_FAIL;
+    for (int i = 0; i < 3 && e != ESP_OK; i++) e = spi_device_polling_transmit(s_dev[r], &t);
+    static bool s_down[BOARD_RADIO_COUNT];   /* une ligne par panne, pas une par echange */
+    if (e != ESP_OK && !s_down[r]) ESP_LOGE(TAG, "SPI radio %s : %s", RADIOS[r].band, esp_err_to_name(e));
+    s_down[r] = e != ESP_OK;
+    if (e != ESP_OK) memset(rx, 0xFF, n);
 }
 
 static void wr(int r, uint8_t addr, uint8_t val)
@@ -77,11 +86,20 @@ bool cc1101_present(int r, uint8_t *partnum, uint8_t *version)
     return *partnum == 0x00 && (*version == 0x04 || *version == 0x14);
 }
 
-void cc1101_idle(int r)
+bool cc1101_idle(int r)
 {
-    strobe(r, SIDLE);
-    strobe(r, SFTX);
-    strobe(r, SFRX);
+    /* Un seul SIDLE perdu laissait emettre sans fin alors que l'etat disait « arrete » : on relit la puce, on
+     * recommence, et en dernier recours on la remet a zero. */
+    for (int i = 0; i < 4; i++) {
+        strobe(r, i < 3 ? SIDLE : SRES);
+        for (int k = 0; k < 20 && cc1101_marcstate(r) != MARC_IDLE; k++) esp_rom_delay_us(100);
+        if (cc1101_marcstate(r) == MARC_IDLE) {
+            strobe(r, SFTX);
+            strobe(r, SFRX);
+            return true;
+        }
+    }
+    return false;   /* puce absente ou muette */
 }
 
 bool cc1101_apply(int r, const cc1101_state_t *st)
@@ -94,7 +112,8 @@ bool cc1101_apply(int r, const cc1101_state_t *st)
     uint32_t fw = rf_freq_word(st->freq_hz);
 
     /* Un seul emetteur actif : l'autre radio au repos avant de toucher a celle-ci. */
-    for (int o = 0; o < BOARD_RADIO_COUNT; o++) if (o != r) cc1101_idle(o);
+    for (int o = 0; o < BOARD_RADIO_COUNT; o++)
+        if (o != r && !cc1101_idle(o) && st->tx && cc1101_marcstate(o) == MARC_TX) return false;   /* jamais deux emetteurs */
     cc1101_idle(r);
 
     wr(r, IOCFG2, 0x2E); wr(r, IOCFG0, 0x2E);   /* GDO en haute impedance */

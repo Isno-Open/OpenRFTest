@@ -131,11 +131,13 @@ main{padding:14px 0 60px;display:grid;gap:16px;grid-template-columns:minmax(0,1f
         <p class="hint">io-homecontrol : 38400 bauds, 19040 Hz. OpenProfalux : 1200 bauds, 5157 Hz.</p>
         <h3>Puissance</h3>
         <div class="seg" id="segPow"></div>
+        <div id="rawpa">
         <div class="row" style="margin-top:8px">
           <div class="field"><label for="pa">PATABLE brute, 0xNN</label><input id="pa" placeholder="0xC2"></div>
           <button class="btn" id="pgo" style="margin-top:20px">Appliquer</button>
         </div>
         <p class="hint">Les 8 et 9 dBm ne sont pas dans la table de la fiche technique : une valeur brute, et la puissance se mesure au banc.</p>
+        </div>
         <div class="msg" id="m"></div>
       </section>
 
@@ -143,6 +145,7 @@ main{padding:14px 0 60px;display:grid;gap:16px;grid-template-columns:minmax(0,1f
         <h2>Émission et écoute</h2>
         <p class="sub">Sur la radio choisie, avec le réglage en cours.</p>
         <button class="btn wide primary" id="tx">Émettre en continu</button>
+        <p class="hint" id="txlim" hidden>L'émission s'arrête seule, et le temps d'émission par heure est limité, comme la réglementation le demande.</p>
         <button class="btn wide" id="rx" style="margin-top:10px">Écouter en continu</button>
         <h3>Auto-test</h3>
         <button class="btn wide" id="st">Lancer l'auto-test</button>
@@ -200,7 +203,8 @@ function render(){
   if(document.activeElement!==$('#baud'))$('#baud').value=c.baud;
   if(document.activeElement!==$('#dev'))$('#dev').value=c.dev_hz;
   $('#lim').textContent=`plage déclarée ${c.low_khz} à ${c.high_khz} kHz · puissance déclarée ${c.max_dbm} dBm`;
-  const tx=$('#tx');tx.textContent=c.tx?'Arrêter l’émission':'Émettre en continu';tx.className='btn wide '+(c.tx?'danger':'primary');
+  const tx=$('#tx');tx.textContent=c.tx?'Arrêter l’émission':S.tx_max_ms?`Émettre ${S.tx_max_ms/1000} secondes`:'Émettre en continu';tx.className='btn wide '+(c.tx?'danger':'primary');
+  $('#txlim').hidden=!S.tx_max_ms;$('#rawpa').hidden=!!S.tx_max_ms;
   const rx=$('#rx');rx.textContent=c.rx?'Arrêter l’écoute':'Écouter en continu';rx.className='btn wide '+(c.rx?'danger':'');
   $('#rssi').textContent=c.rx?c.rssi+' dBm':'…';
 }
@@ -211,14 +215,14 @@ $('#tx').onclick=async()=>{await post('/api/tx',{on:!cur().tx});load();};
 $('#rx').onclick=async()=>{await post('/api/rx',{on:!cur().rx});load();};
 $('#st').onclick=async()=>{
   const b=$('#st'),o=$('#stres');b.disabled=true;o.textContent='Auto-test en cours…';
-  try{const j=await (await fetch('/api/selftest',{method:'POST'})).json();
-    o.innerHTML=j.checks.map(c=>`<div style="color:${c.pass?'var(--ok)':'var(--danger)'}">${c.pass?'PASS':'FAIL'} · radio ${c.radio} · ${c.label}</div>`).join('')
+  try{const j=await (await fetch('/api/selftest',{method:'POST',headers:{'Content-Type':'application/json'}})).json();
+    o.innerHTML=j.checks.map(c=>`<div style="color:${c.pass?'var(--ok)':'var(--danger)'}">${!c.checked?'NON VÉRIFIÉ':c.pass?'PASS':'FAIL'} · radio ${c.radio} · ${c.label}</div>`).join('')
       +`<div style="margin-top:6px;font-weight:650;color:${j.ok?'var(--ok)':'var(--danger)'}">${j.total-j.fail}/${j.total} PASS</div>`;
     say(j.ok?'Auto-test : tout passe.':'Auto-test : '+j.fail+' échec(s).',j.ok);}
   catch(e){o.textContent='La carte ne répond pas';}
   b.disabled=false;load();};
 load();
-setInterval(()=>{if(S&&cur().rx)load();},1000);
+setInterval(()=>{if(S&&(cur().rx||cur().tx))load();},1000);
 </script>
 </body>
 </html>

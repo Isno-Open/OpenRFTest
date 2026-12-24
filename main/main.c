@@ -43,7 +43,7 @@ static void show(int r)
     printf("radio %s : %s  %lu Hz  %s  %lu bauds  dev %lu Hz  pa 0x%02X (%s)  closein %u dB  MARCSTATE 0x%02X\n",
            ctrl_band_name(r), s->tx ? "TX" : s->rx ? "RX" : "repos", (unsigned long)s->freq_hz, M[s->mod],
            (unsigned long)s->baud, (unsigned long)s->dev_hz, s->pa,
-           s->dbm == -128 ? "brute" : "table", s->close_in, cc1101_marcstate(r));
+           s->dbm == -128 ? "brute" : "table", s->close_in, ctrl_marcstate(r));
 }
 
 static int done(const char *err) { if (err) { printf("%s\n", err); return 1; } show(ctrl_current()); return 0; }
@@ -65,7 +65,7 @@ static int cmd_reg(int argc, char **argv)
 {
     ARG1("reg 0xNN  (lire un registre du CC1101 de la radio courante)");
     uint8_t a = (uint8_t)strtoul(argv[1], NULL, 0);
-    printf("radio %s : reg 0x%02X = 0x%02X\n", ctrl_band_name(ctrl_current()), a, cc1101_read(ctrl_current(), a));
+    printf("radio %s : reg 0x%02X = 0x%02X\n", ctrl_band_name(ctrl_current()), a, ctrl_read_reg(ctrl_current(), a));
     return 0;
 }
 
@@ -73,7 +73,7 @@ static int cmd_wifi(int argc, char **argv)
 {
     if (argc == 2 && strcmp(argv[1], "off") == 0) {
         ap_sta_clear_creds();
-        printf("station effacee ; reboot pour revenir au point d'acces seul\n");
+        printf("reseau saisi ici efface ; reboot pour appliquer (celui du launcher ISNO, s'il existe, reste utilise par l'image client)\n");
         return 0;
     }
     if (argc != 3) { printf("wifi <ssid> <pass>  |  wifi off\n"); return 1; }
@@ -88,7 +88,7 @@ static int cmd_wifi(int argc, char **argv)
 static int cmd_rssi(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("radio %s : RSSI %d dBm\n", ctrl_band_name(ctrl_current()), cc1101_rssi_dbm(ctrl_current()));
+    printf("radio %s : RSSI %d dBm\n", ctrl_band_name(ctrl_current()), ctrl_rssi_dbm(ctrl_current()));
     return 0;
 }
 
@@ -105,7 +105,7 @@ static int cmd_id(int argc, char **argv)
     (void)argc; (void)argv;
     for (int r = 0; r < ctrl_radio_count(); r++) {
         uint8_t p, v;
-        bool ok = cc1101_present(r, &p, &v);
+        bool ok = ctrl_present(r, &p, &v);
         printf("radio %s : PARTNUM 0x%02X VERSION 0x%02X : %s\n", ctrl_band_name(r), p, v,
                ok ? "CC1101 present" : "PAS de reponse (module absent ou bus muet)");
     }
@@ -114,10 +114,10 @@ static int cmd_id(int argc, char **argv)
     return 0;
 }
 
-static void print_check(const char *radio, const char *label, bool pass, void *arg)
+static void print_check(const char *radio, const char *label, ctrl_check_t res, void *arg)
 {
     int *n = arg; (*n)++;
-    printf("[%s] radio %s : %s\n", pass ? "PASS" : "FAIL", radio, label);
+    printf("[%s] radio %s : %s\n", res == CTRL_CHECK_PASS ? "PASS" : res == CTRL_CHECK_SKIPPED ? "NON VERIFIE" : "FAIL", radio, label);
 }
 
 /* L'auto-test commun (ctrl.c), imprime ligne a ligne. Code retour = nb d'echecs. */
@@ -165,7 +165,7 @@ void app_main(void)
     reg("power", "power <dBm>, table de la fiche technique, au plus la puissance declaree", cmd_power);
     reg("pa", "pa 0xNN, valeur PATABLE brute", cmd_pa);
     reg("closein", "closein 0 | 6 | 12 | 18, attenuation RX d'entree en dB (CLOSE_IN_RX)", cmd_closein);
-    reg("tx", "tx on | off, emission continue", cmd_tx);
+    reg("tx", "tx on | off, emission (bornee en duree sur l'image client)", cmd_tx);
     reg("rx", "rx on | off, ecoute continue", cmd_rx);
     reg("reg", "reg 0xNN, lire un registre du CC1101 courant", cmd_reg);
     reg("wifi", "wifi <ssid> <pass> | wifi off, rejoindre le LAN (pilotage reseau, API sur l'IP)", cmd_wifi);
@@ -173,7 +173,7 @@ void app_main(void)
     reg("status", "etat des radios", cmd_status);
     reg("id", "presence des CC1101", cmd_id);
     reg("selftest", "auto-test fonctionnel (presence, TX/RX, RSSI, garde-fous)", cmd_selftest);
-    printf("OpenRFTest sur %s : %d radio(s) declaree(s), aucune active. « help » pour les commandes.\n", BOARD_NAME, ctrl_radio_count());
+    printf("OpenRFTest %s sur %s : %d radio(s) declaree(s), aucune active. « help » pour les commandes.\n", APP_VERSION, BOARD_NAME, ctrl_radio_count());
     cmd_id(0, NULL);
     ESP_ERROR_CHECK(esp_console_start_repl(repl));
 }

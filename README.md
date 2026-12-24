@@ -29,7 +29,7 @@ l'émission.
 Deux façons de le commander, qui font exactement la même chose (`main/ctrl.c`) :
 
 - **le port série** : l'USB natif sur l'ESP32-S3, l'UART du pont USB sur l'ESP32 ;
-- **la page locale**, sur le point d'accès Wi-Fi de la carte, `http://192.168.4.1/`.
+- **la page locale**, sur le point d'accès Wi-Fi de la carte, `http://192.168.4.1/`, ou sur le réseau, `http://openrftest.local/`.
 
 Le point d'accès s'appelle `OpenRFTest-<carte>-<4 hex>` et il est en WPA2, avec un mot de
 passe tiré au sort au premier démarrage, rangé en NVS et **affiché sur la console** à
@@ -56,6 +56,27 @@ Sur la Super, OpenRFTest est une image du catalogue : le launcher l'installe dan
 emplacement applicatif et la lance ; elle confirme son démarrage, et un reset rend la
 main au launcher.
 
+## Deux images pour la Super
+
+| Image | Pour qui | Émission |
+|---|---|---|
+| complète, à flasher par USB | laboratoire, banc | continue, sans limite de durée |
+| client (`-DVARIANT=client`), pour le hub | propriétaire d'une Super | 5 s au plus à la fois, 36 s par heure au plus |
+
+L'image client garde l'auto-test et l'écoute sans limite. Elle n'émet que de 868,1 à 868,5 MHz et de 433,15 à
+434,69 MHz, et refuse les valeurs PATABLE brutes. Ces limites se déclarent dans `variants/client.json`.
+
+L'OOK y est limité à 9600 bauds, parce que son spectre déborde bien plus que celui de la 2-FSK. La version affichée se
+termine par `-client`, et la CI relit chaque binaire (`tools/check_image.py`) pour qu'une image ne sorte jamais sous le nom
+de l'autre.
+
+Sur une Super passée par ISNO Launcher, le Wi-Fi donné au launcher est repris : la page est sur
+`http://openrftest.local/`. Le point d'accès de la carte reste disponible, son mot de passe s'affiche sur le port série.
+
+⚠️ L'émission reste sous la responsabilité de la personne qui la lance. Le compte du temps repart à zéro au redémarrage. Un
+reset ou un passage en mode téléchargement pendant une émission laisse le CC1101 émettre jusqu'à ce qu'un firmware le
+remette à zéro, ou jusqu'à la coupure du courant : arrêter l'émission avant.
+
 ## L'API de la page
 
 `GET /api/state` rend l'état des radios en JSON. `POST /api/set` applique, dans l'ordre,
@@ -72,7 +93,8 @@ recalculés depuis les grandeurs physiques et confrontés à des valeurs connues
 déviation 19 kHz d'io-homecontrol, la déviation 5,2 kHz d'OpenProfalux, la table PATABLE
 de la fiche technique, les refus hors plage et hors puissance), le nom et le mot de
 passe du réseau, et le générateur d'en-tête sur chaque carte, avec un refus éprouvé.
-La CI les exécute, puis compile les deux cibles.
+Il exécute aussi `ctrl.c` face à une fausse radio, avec les limites de l'image client, et vérifie que retirer un à un
+les contrôles, dans `ctrl.c` et dans le pilote `cc1101.c`, fait échouer l'essai. La CI les exécute, puis compile les trois images.
 
 ## Ce qui n'a pas encore tourné sur une carte
 

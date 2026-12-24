@@ -17,6 +17,10 @@
 void ap_password_from_random(const unsigned char rnd[AP_PASSWORD_LEN], char *out, size_t sz);
 /* Construit le nom du reseau. Fonction pure. */
 bool ap_ssid_build(const unsigned char mac[6], const char *slug, char *out, size_t sz);
+#define AP_HOST_NAME "openrftest"   /* http://openrftest.local/ sur le reseau du proprietaire */
+/* L'en-tete Host d'une requete vise-t-il bien la carte ? Une adresse IPv4, ou son nom. Un site qui ferait pointer son
+ * propre nom vers la carte (DNS rebinding) est refuse. Fonction pure. */
+bool ap_host_ok(const char *host);
 /* Leve le point d'acces. Rend false sans mot de passe. Si des identifiants
  * station sont enregistres (ap_sta_set_creds), leve aussi le mode station
  * (APSTA) pour rejoindre le LAN : l'API web devient joignable sur l'IP du LAN. */

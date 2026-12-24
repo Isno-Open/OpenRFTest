@@ -31,11 +31,16 @@ const char *ctrl_tx(bool on);
 const char *ctrl_rx(bool on);
 
 const cc1101_state_t *ctrl_state(int radio);
+bool ctrl_present(int radio, uint8_t *partnum, uint8_t *version);
+uint8_t ctrl_marcstate(int radio);
+int  ctrl_rssi_dbm(int radio);
+uint8_t ctrl_read_reg(int radio, uint8_t addr);
 
 /* L'auto-test fonctionnel, sans instrument : presence, transitions repos/TX/RX,
  * RSSI lisible, refus hors declaration. `cb` recoit chaque verification ; rend
  * le nombre d'echecs. Commun a la console et a la page. */
-typedef void (*ctrl_check_cb_t)(const char *radio, const char *label, bool pass, void *arg);
+typedef enum { CTRL_CHECK_FAIL, CTRL_CHECK_PASS, CTRL_CHECK_SKIPPED } ctrl_check_t;   /* SKIPPED : pas pu etre verifie */
+typedef void (*ctrl_check_cb_t)(const char *radio, const char *label, ctrl_check_t result, void *arg);
 int ctrl_selftest(ctrl_check_cb_t cb, void *arg);
 /* L'etat complet en JSON, pour la page : radios, reglages, presence, RSSI. */
 size_t ctrl_state_json(char *out, size_t sz);

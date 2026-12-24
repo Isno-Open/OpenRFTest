@@ -28,7 +28,8 @@ bool cc1101_present(int radio, uint8_t *partnum, uint8_t *version);
 /* Applique la configuration et lance : emission continue (tx) ou ecoute (rx).
  * Rend false et n'ecrit rien si un registre ne se calcule pas. */
 bool cc1101_apply(int radio, const cc1101_state_t *st);
-void cc1101_idle(int radio);
+/* Arrete la radio et VERIFIE qu'elle s'est arretee. false : la puce ne repond pas. */
+bool cc1101_idle(int radio);
 uint8_t cc1101_marcstate(int radio);
 int  cc1101_rssi_dbm(int radio);
 uint8_t cc1101_read(int radio, uint8_t addr);
