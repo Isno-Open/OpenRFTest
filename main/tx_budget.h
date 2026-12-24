@@ -21,6 +21,8 @@ typedef struct {
 void tx_budget_init(tx_budget_t *b, uint32_t max_ms, uint32_t hour_ms, int64_t now_us);
 /* Commence une emission si le seau peut contenir une emission entiere. Sinon false, et *wait_s dit l'attente. */
 bool tx_budget_start(tx_budget_t *b, int64_t now_us, uint32_t *wait_s);
+/* Le seau peut-il contenir une emission de plus ? Sans la commencer. */
+bool tx_budget_ready(tx_budget_t *b, int64_t now_us, uint32_t *wait_s);
 void tx_budget_stop(tx_budget_t *b, int64_t now_us);
 /* true : la duree permise est atteinte, il faut couper. */
 bool tx_budget_expired(tx_budget_t *b, int64_t now_us);

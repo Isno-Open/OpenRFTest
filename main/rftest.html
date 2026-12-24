@@ -215,8 +215,8 @@ $('#tx').onclick=async()=>{await post('/api/tx',{on:!cur().tx});load();};
 $('#rx').onclick=async()=>{await post('/api/rx',{on:!cur().rx});load();};
 $('#st').onclick=async()=>{
   const b=$('#st'),o=$('#stres');b.disabled=true;o.textContent='Auto-test en cours…';
-  try{const j=await (await fetch('/api/selftest',{method:'POST'})).json();
-    o.innerHTML=j.checks.map(c=>`<div style="color:${c.pass?'var(--ok)':'var(--danger)'}">${c.pass?'PASS':'FAIL'} · radio ${c.radio} · ${c.label}</div>`).join('')
+  try{const j=await (await fetch('/api/selftest',{method:'POST',headers:{'Content-Type':'application/json'}})).json();
+    o.innerHTML=j.checks.map(c=>`<div style="color:${c.pass?'var(--ok)':'var(--danger)'}">${!c.checked?'NON VÉRIFIÉ':c.pass?'PASS':'FAIL'} · radio ${c.radio} · ${c.label}</div>`).join('')
       +`<div style="margin-top:6px;font-weight:650;color:${j.ok?'var(--ok)':'var(--danger)'}">${j.total-j.fail}/${j.total} PASS</div>`;
     say(j.ok?'Auto-test : tout passe.':'Auto-test : '+j.fail+' échec(s).',j.ok);}
   catch(e){o.textContent='La carte ne répond pas';}

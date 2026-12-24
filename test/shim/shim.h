@@ -8,8 +8,9 @@ typedef void *SemaphoreHandle_t;
 #define pdPASS 1
 #define pdMS_TO_TICKS(ms) (ms)
 #define xSemaphoreCreateRecursiveMutex() ((void *)1)
-#define xSemaphoreTakeRecursive(l, t) ((void)(l))
-#define xSemaphoreGiveRecursive(l) ((void)(l))
+extern int lock_depth;   /* tout acces a une radio doit se faire verrou pris */
+#define xSemaphoreTakeRecursive(l, t) ((void)(l), lock_depth++)
+#define xSemaphoreGiveRecursive(l) ((void)(l), lock_depth--)
 void vTaskDelay(int ms);
 int xTaskCreate(void (*fn)(void *), const char *name, int stack, void *arg, int prio, void *out);
 int64_t esp_timer_get_time(void);

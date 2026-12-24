@@ -10,6 +10,11 @@ configuration : rien d'engendre n'est commis.
 """
 import json, sys
 
+# Plafonds de l'image client. Une variante peut etre plus stricte, jamais plus large : la hausse d'une valeur dans
+# variants/client.json ne doit pas passer inapercue. 36 s = 1 % d'une heure (868,0 a 868,6 MHz).
+CEILINGS = {"max_tx_ms": 5000, "max_tx_ms_per_hour": 36000, "max_baud": 38400, "max_ook_baud": 9600, "max_dev_hz": 20000}
+TX_LEGAL_KHZ = {"433": (433050, 434790), "868": (868000, 868600)}
+
 def limits(d, v):
     """Les limites d'emission d'une variante, verifiees contre la carte. Sans variante : aucune."""
     if v is None:
@@ -19,6 +24,11 @@ def limits(d, v):
         raise SystemExit("variante sans %s" % ", ".join(missing))
     if not 0 < v["max_tx_ms"] <= v["max_tx_ms_per_hour"] // 2:
         raise SystemExit("max_tx_ms : positif, et au plus la moitie de max_tx_ms_per_hour")
+    for k, top in CEILINGS.items():
+        if v[k] > top:
+            raise SystemExit("%s : %s au-dela du plafond %s" % (k, v[k], top))
+    if v["raw_pa"]:
+        raise SystemExit("raw_pa : une valeur PATABLE brute contourne la puissance declaree")
     bands = {b["radio"]: b for b in d["bands_allowed_khz"]}
     rows = []
     for r in d["radios"]:
@@ -27,6 +37,9 @@ def limits(d, v):
             raise SystemExit("variante sans sous-bande d'emission pour la radio %s" % r["band"])
         if not b["low"] <= t["low"] <= b["carrier_khz"] <= t["high"] <= b["high"]:
             raise SystemExit("sous-bande %s hors de la plage declaree, ou sans la porteuse" % r["band"])
+        low, high = TX_LEGAL_KHZ[r["band"]]
+        if not low <= t["low"] < t["high"] <= high:
+            raise SystemExit("sous-bande %s hors de %d a %d kHz" % (r["band"], low, high))
         rows.append("{ %d, %d }" % (t["low"], t["high"]))
     return [
         "#define BOARD_TX_LIMITED    1",

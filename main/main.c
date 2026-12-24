@@ -73,7 +73,7 @@ static int cmd_wifi(int argc, char **argv)
 {
     if (argc == 2 && strcmp(argv[1], "off") == 0) {
         ap_sta_clear_creds();
-        printf("station effacee ; reboot pour revenir au point d'acces seul\n");
+        printf("reseau saisi ici efface ; reboot pour appliquer (celui du launcher ISNO, s'il existe, reste utilise par l'image client)\n");
         return 0;
     }
     if (argc != 3) { printf("wifi <ssid> <pass>  |  wifi off\n"); return 1; }
@@ -114,10 +114,10 @@ static int cmd_id(int argc, char **argv)
     return 0;
 }
 
-static void print_check(const char *radio, const char *label, bool pass, void *arg)
+static void print_check(const char *radio, const char *label, ctrl_check_t res, void *arg)
 {
     int *n = arg; (*n)++;
-    printf("[%s] radio %s : %s\n", pass ? "PASS" : "FAIL", radio, label);
+    printf("[%s] radio %s : %s\n", res == CTRL_CHECK_PASS ? "PASS" : res == CTRL_CHECK_SKIPPED ? "NON VERIFIE" : "FAIL", radio, label);
 }
 
 /* L'auto-test commun (ctrl.c), imprime ligne a ligne. Code retour = nb d'echecs. */

@@ -94,7 +94,7 @@ déviation 19 kHz d'io-homecontrol, la déviation 5,2 kHz d'OpenProfalux, la tab
 de la fiche technique, les refus hors plage et hors puissance), le nom et le mot de
 passe du réseau, et le générateur d'en-tête sur chaque carte, avec un refus éprouvé.
 Il exécute aussi `ctrl.c` face à une fausse radio, avec les limites de l'image client, et vérifie que retirer un à un
-ses 14 contrôles fait échouer l'essai. La CI les exécute, puis compile les trois images.
+les contrôles, dans `ctrl.c` et dans le pilote `cc1101.c`, fait échouer l'essai. La CI les exécute, puis compile les trois images.
 
 ## Ce qui n'a pas encore tourné sur une carte
 

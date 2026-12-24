@@ -110,16 +110,18 @@ static const char *refuse(const char *fmt, ...)
 
 /* Arrete TOUTE emission, quelle que soit la radio choisie : apres un changement de radio, « tx off » ne mettait au repos
  * que la nouvelle, et l'ancienne continuait d'emettre alors que l'etat la disait arretee. */
-static void stop_tx(void)
+static bool stop_tx(void)
 {
+    bool quiet = true;
     for (int r = 0; r < BOARD_RADIO_COUNT; r++) {
         s_st[r].tx = false;
-        if (!s_st[r].rx) cc1101_idle(r);   /* meme si l'etat la dit deja au repos : c'est la puce qui compte */
+        if (!s_st[r].rx) quiet &= cc1101_idle(r);   /* meme si l'etat la dit deja au repos : c'est la puce qui compte */
     }
 #if BOARD_TX_LIMITED
     tx_budget_stop(&s_budget, esp_timer_get_time());
 #endif
     led_refresh();
+    return quiet;
 }
 
 /* Ce que l'image client refuse d'emettre. NULL : permis (toujours, sur l'image complete). */
@@ -291,11 +293,10 @@ static const char *ctrl_set_closein_l(unsigned db)
 static const char *ctrl_tx_l(bool on)
 {
     if (!on) {
-        stop_tx();
-        cc1101_idle(s_cur);
         s_st[s_cur].rx = false;
+        const bool quiet = stop_tx();
         led_refresh();
-        return NULL;
+        return quiet ? NULL : refuse("ARRET NON CONFIRME : une radio ne repond pas. Dans le doute, debrancher la carte.");
     }
     const char *no = tx_forbidden(s_cur);
     if (no) return no;
@@ -361,7 +362,7 @@ static uint8_t wait_marc(int r, uint8_t want, int ms)
 static int ctrl_selftest_l(ctrl_check_cb_t cb, void *arg)
 {
     int fail = 0;
-#define CHECK(cond, label) do { bool _c = (cond); cb(RADIOS[r].band, label, _c, arg); if (!_c) fail++; } while (0)
+#define CHECK(cond, label) do { bool _c = (cond); cb(RADIOS[r].band, label, _c ? CTRL_CHECK_PASS : CTRL_CHECK_FAIL, arg); if (!_c) fail++; } while (0)
     for (int r = 0; r < BOARD_RADIO_COUNT; r++) {
         s_cur = r;
         uint8_t p, v;
@@ -373,8 +374,14 @@ static int ctrl_selftest_l(ctrl_check_cb_t cb, void *arg)
         CHECK(cc1101_present(r, &p, &v) && v != 0x00, "CC1101 present");
         ctrl_tx(false);
         CHECK(wait_marc(r, 0x01, 100) == 0x01, "repos, MARCSTATE 0x01");
-        if (ctrl_tx(true) == NULL) CHECK(wait_marc(r, 0x13, 200) == 0x13, "emission, MARCSTATE 0x13");
-        else CHECK(true, "emission NON VERIFIEE : temps d'emission permis atteint, reessayer plus tard");
+        const bool started = ctrl_tx(true) == NULL;
+#if BOARD_TX_LIMITED
+        uint32_t wait_s = 0;
+        if (!started && !tx_budget_ready(&s_budget, esp_timer_get_time(), &wait_s))
+            cb(RADIOS[r].band, "emission : temps permis atteint, a verifier plus tard", CTRL_CHECK_SKIPPED, arg);
+        else
+#endif
+        CHECK(started && wait_marc(r, 0x13, 200) == 0x13, "emission, MARCSTATE 0x13");
         ctrl_tx(false);
         ctrl_rx(true);
         CHECK(wait_marc(r, 0x0D, 200) == 0x0D, "ecoute, MARCSTATE 0x0D");

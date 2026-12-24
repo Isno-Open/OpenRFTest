@@ -53,10 +53,23 @@ static esp_err_t answer(httpd_req_t *r, const char *err)
     return httpd_resp_send(r, buf, n);
 }
 
+/* Une commande doit venir de la page de la carte. Sans cela, n'importe quel site ouvert sur le meme reseau pouvait
+ * lancer une emission : un POST en application/json oblige le navigateur a demander d'abord la permission, que la carte
+ * ne donne jamais, et Host doit la designer. */
+static bool allowed(httpd_req_t *r)
+{
+    char type[48] = "", host[64] = "";
+    if (httpd_req_get_hdr_value_str(r, "Content-Type", type, sizeof type) == ESP_OK && strncmp(type, "application/json", 16) == 0
+        && httpd_req_get_hdr_value_str(r, "Host", host, sizeof host) == ESP_OK && ap_host_ok(host)) return true;
+    httpd_resp_send_err(r, HTTPD_403_FORBIDDEN, "commande refusee : elle ne vient pas de la page de la carte");
+    return false;
+}
+
 /* POST /api/set : chaque clef presente est appliquee dans cet ordre ; le
    premier refus arrete et est renvoye. */
 static esp_err_t h_set(httpd_req_t *r)
 {
+    if (!allowed(r)) return ESP_OK;
     char body[512] = {0}, v[32];
     int n = httpd_req_recv(r, body, sizeof body - 1);
     if (n <= 0) return answer(r, "corps vide");
@@ -75,6 +88,7 @@ static esp_err_t h_set(httpd_req_t *r)
 
 static esp_err_t h_tx(httpd_req_t *r)
 {
+    if (!allowed(r)) return ESP_OK;
     char body[64] = {0}, v[8];
     if (httpd_req_recv(r, body, sizeof body - 1) <= 0 || !field(body, "on", v, sizeof v)) return answer(r, "on attendu");
     return answer(r, ctrl_tx(strcmp(v, "true") == 0));
@@ -82,6 +96,7 @@ static esp_err_t h_tx(httpd_req_t *r)
 
 static esp_err_t h_rx(httpd_req_t *r)
 {
+    if (!allowed(r)) return ESP_OK;
     char body[64] = {0}, v[8];
     if (httpd_req_recv(r, body, sizeof body - 1) <= 0 || !field(body, "on", v, sizeof v)) return answer(r, "on attendu");
     return answer(r, ctrl_rx(strcmp(v, "true") == 0));
@@ -89,16 +104,17 @@ static esp_err_t h_rx(httpd_req_t *r)
 
 /* POST /api/selftest : les verifications en JSON, [{radio,label,pass}], et le total. */
 struct st_acc { char *buf; size_t sz, n; int checks; };
-static void json_check(const char *radio, const char *label, bool pass, void *arg)
+static void json_check(const char *radio, const char *label, ctrl_check_t res, void *arg)
 {
     struct st_acc *a = arg;
-    a->n += snprintf(a->buf + a->n, a->sz > a->n ? a->sz - a->n : 0, "%s{\"radio\":\"%s\",\"label\":\"%s\",\"pass\":%s}",
-                     a->checks ? "," : "", radio, label, pass ? "true" : "false");
+    a->n += snprintf(a->buf + a->n, a->sz > a->n ? a->sz - a->n : 0, "%s{\"radio\":\"%s\",\"label\":\"%s\",\"pass\":%s,\"checked\":%s}",
+                     a->checks ? "," : "", radio, label, res != CTRL_CHECK_FAIL ? "true" : "false", res != CTRL_CHECK_SKIPPED ? "true" : "false");
     a->checks++;
 }
 
 static esp_err_t h_selftest(httpd_req_t *r)
 {
+    if (!allowed(r)) return ESP_OK;
     static char buf[1536];
     struct st_acc a = { buf, sizeof buf, 0, 0 };
     a.n = snprintf(buf, sizeof buf, "{\"checks\":[");
